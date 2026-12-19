@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jam Buddy</title>
+<meta name="description" content="A pocket backing band for guitar. Start strumming and Jam Buddy listens for your tempo and chords, then joins in with drums, bass and keys that follow you.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#24112b;--panel:#341a3d;--line:#4d2c57;--ink:#fbefe6;--soft:#d9bfd0;--acc:#ff6b4a;--ok:#7fd8be}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:16px 16px 48px}
+h1{font-size:34px;line-height:1.05;margin:4px 0 2px;font-weight:800}
+.sub{color:var(--soft);margin:0 0 14px}
+button,select{font:inherit;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:14px;min-height:52px;padding:8px 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);border-color:var(--acc);color:#2a0f12;font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Jam Buddy</h1>
+<p class="sub">Play solo, sound like a band. Start strumming — the band listens, finds your beat and chords, and joins in.</p>
+
+<style>
+.stage{background:var(--panel);border:2px solid var(--line);border-radius:22px;padding:18px;text-align:center}
+#chord{font-size:clamp(72px,22vw,140px);font-weight:800;line-height:1;margin:6px 0}
+#status{font-size:20px;min-height:60px;margin:6px 0 10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
+.dots{display:flex;gap:14px;justify-content:center;margin:10px 0}
+.dot{width:34px;height:34px;border-radius:50%;background:var(--line);transition:background .06s}
+.dot.hit{background:var(--acc)}.dot.hit.one{background:var(--ok)}
+.meter{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;margin:12px auto 4px;max-width:420px}
+#lvl{height:100%;width:0;background:var(--ok)}
+.bpm{font-size:22px;color:var(--soft)}
+.bpm b{color:var(--ink);font-size:30px}
+#go{font-size:24px;font-weight:800;min-height:68px;padding:10px 34px;background:var(--acc);border-color:var(--acc);color:#2a0f12}
+#go.stop{background:var(--panel);color:var(--ink);border-color:var(--acc)}
+</style>
+<section class="stage" aria-live="polite">
+  <div id="chord">—</div>
+  <div class="bpm"><b id="bpm">–</b> BPM</div>
+  <div class="dots" id="dots"></div>
+  <div id="status">Tap <b>Start jam</b>, allow the microphone, then just play.</div>
+  <div class="row">
+    <button id="go">Start jam</button>
+    <button id="half" title="Band is playing twice too fast">½ speed</button>
+    <button id="dbl" title="Band is playing half too slow">2× speed</button>
+    <button id="tap">Tap tempo</button>
+  </div>
+  <div class="meter"><div id="lvl"></div></div>
+  <small style="color:var(--soft)">What the mic hears</small>
+</section>
+
+<style>
+h2{font-size:22px;margin:24px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+label{display:block;color:var(--soft);font-size:16px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
+.tip{background:var(--panel);border-left:6px solid var(--ok);border-radius:10px;padding:10px 14px;margin:10px 0;font-size:17px}
+</style>
+<h2>Style</h2>
+<div class="grid" id="styles"></div>
+
+<h2>Settings</h2>
+<div class="grid">
+  <label>Key (helps chord guessing)
+    <select id="key"></select></label>
+  <button id="phones" class="on">🎧 Headphones: on</button>
+  <button id="keysBtn" class="on">Keys: on</button>
+  <button id="followBtn">Follow my tempo: off</button>
+</div>
+<div class="grid" style="margin-top:10px">
+  <label>Band volume<input type="range" id="vol" min="0" max="100" value="75"></label>
+  <label>Drums<input type="range" id="vD" min="0" max="100" value="80"></label>
+  <label>Bass<input type="range" id="vB" min="0" max="100" value="80"></label>
+  <label>Keys<input type="range" id="vK" min="0" max="100" value="45"></label>
+  <label>Mic sensitivity<input type="range" id="sens" min="0" max="100" value="55"></label>
+  <label>Timing nudge <span id="nudgeV">0 ms</span><input type="range" id="nudge" min="-120" max="120" value="0" step="5"></label>
+</div>
+
+<div class="tip"><b>Best results:</b> wear headphones (or earbuds) so the mic hears only your guitar. Strum steadily until the band comes in, then keep it steady for the first 6 bars while it fine-tunes your tempo. After that it says <b>Tempo locked</b> and holds it steady. Turn on <b>Follow my tempo</b> only if you want it to speed up and slow down with you. Stop playing and the band finishes with you.</div>
+<div class="tip"><b>Without headphones:</b> turn headphones off above. The band then holds the tempo it found (it can't tell itself apart from you) — press Stop when you're done.</div>
+<div class="tip"><b>Band too fast or slow?</b> If you strum eighth notes it may hear double time — tap <b>½ speed</b>. If it feels sluggish, tap <b>2× speed</b>. Or tap 4 beats on <b>Tap tempo</b> to set it yourself.</div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+
+// ---------- Music data ----------
+const NAMES=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const KEYS=['auto','C','G','D','A','E','F','Bb','Am','Em','Dm'];
+// steps per bar, swing, patterns: K kick, S snare, H hat, B bass (r root,3 third,5 fifth,6 sixth,8 octave), P keys (x = strike chord)
+const STYLES={
+  rock:{name:'Rock',beats:4,swing:0,K:'x.......x.x.....',S:'....x.......x...',H:'x.x.x.x.x.x.x.x.',B:'r.r.r.r.r.r.r.r.',P:'x.......x.......'},
+  country:{name:'Country',beats:4,swing:0,K:'x.......x.......',S:'....x.......x...',H:'..x...x...x...x.',B:'r.......5.......',P:'....x.......x...'},
+  ballad:{name:'Ballad',beats:4,swing:0,K:'x.........x.....',S:'........x.......',H:'x...x...x...x...',B:'r.......r...5...',P:'x...............'},
+  shuffle:{name:'Blues shuffle',beats:4,swing:.667,K:'x.......x.......',S:'....x.......x...',H:'x.x.x.x.x.x.x.x.',B:'r...3...5...6...',P:'..x...x...x...x.'},
+  pop:{name:'Pop / folk',beats:4,swing:0,K:'x.....x.x.......',S:'....x.......x...',H:'x.x.x.x.x.x.x.x.',B:'r.....r.5.......',P:'x.......x.......'},
+  waltz:{name:'Waltz (3/4)',beats:3,swing:0,K:'x...........',S:'....x...x...',H:'x...x...x...',B:'r.......5...',P:'....x...x...'}
+};
+
+// ---------- State ----------
+const S={style:'rock',key:'auto',phones:true,keys:true,follow:false,bias:0,settling:false,fitOns:[],anchor:0,
+  mode:'idle', // idle | listen | play
+  period:0,onsets:[],lastPlayerOnset:0,
+  chord:null,chordQ:null,cand:null,candN:0,
+  step:0,nextStep:0,beatErrs:[],beatTimes:[],bandHits:[],stopAt:0,lastKeysChord:null,
+  taps:[],nudge:0,sens:.55};
+
+// ---------- Tempo estimate (pure function, testable) ----------
+//EST-START
+function estimate(ons,lo=60,hi=180,prior=100){
+  // ons: [{t,s}] onset time + strength. Returns {period,phase,score} or null.
+  if(ons.length<5)return null;
+  const sig=.02;let best=null;
+  for(let bpm=lo;bpm<=hi;bpm+=.5){
+    const T=60/bpm;let sc=0;
+    for(let i=0;i<ons.length;i++)for(let j=i+1;j<ons.length;j++){
+      const d=ons[j].t-ons[i].t;if(d>4*T+.1)break;
+      const k=Math.round(d/T);if(k<1)continue;
+      const e=d-k*T;sc+=Math.exp(-(e*e)/(2*sig*sig))*Math.sqrt(ons[i].s*ons[j].s)/k;
+    }
+    const oct=Math.log2(bpm/prior);sc*=Math.exp(-(oct*oct)/(2*.6*.6));
+    if(!best||sc>best.score)best={period:T,score:sc};
+  }
+  // phase: circular mean of onset positions, weighted toward strong hits
+  let x=0,y=0;const T=best.period;
+  for(const o of ons){const a=2*Math.PI*(o.t%T)/T,w=o.s*o.s;x+=Math.cos(a)*w;y+=Math.sin(a)*w}
+  let ph=Math.atan2(y,x)/(2*Math.PI)*T;if(ph<0)ph+=T;
+  best.phase=ph;
+  // refine: fit a straight line through the onsets that sit on the beat grid -> precise tempo
+  let n=0,sk=0,st=0,skk=0,skt=0;const t0=ons[0].t-ph,Tb=best.period;
+  for(const o of ons){const k=Math.round((o.t-ph)/Tb),e=o.t-ph-k*Tb;if(Math.abs(e)>Tb*.15)continue;
+    n++;sk+=k;st+=o.t;skk+=k*k;skt+=k*o.t}
+  const den=n*skk-sk*sk;
+  if(n>=4&&den>0){const T2=(n*skt-sk*st)/den;if(Math.abs(T2/Tb-1)<.05){const a=(st-T2*sk)/n;best.period=T2;best.phase=((a%T2)+T2)%T2}}
+  return best;
+}
+// Fit the player's onsets to a beat grid (beat 0 at `anchor`, spacing T) with a straight line.
+// Returns the refined spacing and the time of beat 0, or null if there isn't enough evidence.
+function fitGrid(ts,anchor,T){
+  let n=0,sk=0,st=0,skk=0,skt=0;
+  for(const t of ts){const k=Math.round((t-anchor)/T),e=t-anchor-k*T;if(Math.abs(e)>T*.15)continue;
+    n++;sk+=k;st+=t;skk+=k*k;skt+=k*t}
+  const den=n*skk-sk*sk;if(n<8||den<=0)return null;
+  const T2=(n*skt-sk*st)/den;if(Math.abs(T2/T-1)>.04)return null;
+  return {T:T2,a:(st-T2*sk)/n,n};
+}
+//EST-END
+
+// ---------- Chord matching ----------
+function diatonic(k){
+  if(k==='auto')return null;
+  const minor=k.endsWith('m');const r=NAMES.indexOf(minor?k.slice(0,-1):k);
+  const tonic=minor?(r+3)%12:r; // relative major
+  const set=[[0,'maj'],[2,'min'],[4,'min'],[5,'maj'],[7,'maj'],[9,'min'],[10,'maj'],[2,'maj']]; // I ii iii IV V vi bVII II
+  return set.map(([i,q])=>((tonic+i)%12)+q);
+}
+function matchChord(ch,keyName){
+  const allow=diatonic(keyName);let best=null,second=0;
+  for(let r=0;r<12;r++)for(const q of['maj','min']){
+    if(allow&&!allow.includes(r+q))continue;
+    const t=new Array(12).fill(0);t[r]=1;t[(r+(q==='maj'?4:3))%12]=.8;t[(r+7)%12]=.9;
+    let dot=0,nt=0,nc=0;for(let i=0;i<12;i++){dot+=t[i]*ch[i];nt+=t[i]*t[i];nc+=ch[i]*ch[i]}
+    const sc=dot/Math.sqrt(nt*nc||1);
+    if(!best||sc>best.score){second=best?best.score:0;best={root:r,q,score:sc}}else if(sc>second)second=sc;
+  }
+  return best;
+}
+const chordName=c=>c?NAMES[c.root]+(c.q==='min'?'m':''):'—';
+
+// ---------- Audio ----------
+let ctx,an,anBig,master,busD,busB,busK,noise,tdBuf,fBuf,fPrev,bigBuf,chroma=new Array(12).fill(0),timers=[];
+function setupAudio(stream){
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+  const src=ctx.createMediaStreamSource(stream);
+  an=ctx.createAnalyser();an.fftSize=1024;an.smoothingTimeConstant=0;
+  anBig=ctx.createAnalyser();anBig.fftSize=8192;anBig.smoothingTimeConstant=.5;
+  src.connect(an);src.connect(anBig);
+  master=ctx.createGain();master.connect(ctx.destination);
+  const comp=ctx.createDynamicsCompressor();comp.connect(master);
+  busD=ctx.createGain();busB=ctx.createGain();busK=ctx.createGain();
+  [busD,busB,busK].forEach(b=>b.connect(comp));
+  noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
+  const nd=noise.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  tdBuf=new Float32Array(an.fftSize);fBuf=new Float32Array(an.frequencyBinCount);fPrev=new Float32Array(an.frequencyBinCount);
+  bigBuf=new Float32Array(anBig.frequencyBinCount);
+  applyVolumes();
+}
+function applyVolumes(){
+  if(!master)return;
+  master.gain.value=($('vol').value/100)**2*1.4;
+  busD.gain.value=$('vD').value/100;busB.gain.value=$('vB').value/100*1.2;busK.gain.value=S.keys?$('vK').value/100*.6:0;
+}
+const outLat=()=>(ctx.outputLatency||ctx.baseLatency||.02);
+
+// --- drum voices
+function kick(t,v=1){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(42,t+.12);
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.35);o.connect(g).connect(busD);o.start(t);o.stop(t+.4)}
+function nz(t,dur,type,f,v,q=1){const s=ctx.createBufferSource(),fl=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=noise;fl.type=type;fl.frequency.value=f;fl.Q.value=q;
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(fl).connect(g).connect(busD);s.start(t,Math.random());s.stop(t+dur+.05)}
+function snare(t,v=1){nz(t,.18,'bandpass',1800,.7*v,.7);const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=185;
+  g.gain.setValueAtTime(.45*v,t);g.gain.exponentialRampToValueAtTime(.001,t+.1);o.connect(g).connect(busD);o.start(t);o.stop(t+.12)}
+const hat=(t,v=1)=>nz(t,.05,'highpass',7500,.28*v);
+const crash=t=>nz(t,1.8,'highpass',4500,.45);
+// --- bass
+function bass(t,midi,dur){const f=440*2**((midi-69)/12),o=ctx.createOscillator(),o2=ctx.createOscillator(),lp=ctx.createBiquadFilter(),g=ctx.createGain();
+  o.type='sawtooth';o.frequency.value=f;o2.type='sine';o2.frequency.value=f;lp.type='lowpass';lp.Q.value=2;
+  lp.frequency.setValueAtTime(900,t);lp.frequency.exponentialRampToValueAtTime(250,t+dur);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+.01);g.gain.setTargetAtTime(.25,t+.05,.1);g.gain.setTargetAtTime(0,t+dur*.9,.03);
+  o.connect(lp);o2.connect(lp);lp.connect(g).connect(busB);[o,o2].forEach(x=>{x.start(t);x.stop(t+dur+.2)})}
+// --- keys (soft electric-piano-ish triad)
+let keyVoices=[];
+function keysChord(t,c,dur){
+  keyVoices.forEach(g=>{try{g.gain.cancelScheduledValues(t);g.gain.setTargetAtTime(0,t,.04)}catch(e){}});keyVoices=[];
+  const third=c.q==='min'?3:4;let base=c.root+60;if(base>66)base-=12;
+  for(const iv of[0,third,7]){const f=440*2**((base+iv-69)/12);const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=f;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.16,t+.02);g.gain.setTargetAtTime(.07,t+.05,.4);g.gain.setTargetAtTime(0,t+dur,.15);
+    o.connect(g).connect(busK);o.start(t);o.stop(t+dur+1);keyVoices.push(g)}
+}
+
+// ---------- Listening loops ----------
+const flux=[];let prevFlux=0;
+function onsetLoop(){
+  if(!an)return;
+  an.getFloatTimeDomainData(tdBuf);let rms=0;for(const v of tdBuf)rms+=v*v;rms=Math.sqrt(rms/tdBuf.length);
+  $('lvl').style.width=Math.min(100,rms*400)+'%';
+  an.getFloatFrequencyData(fBuf);let fl=0;
+  for(let i=2;i<140;i++){const m=10**(fBuf[i]/20);const d=m-fPrev[i];if(d>0)fl+=d;fPrev[i]=m}
+  flux.push(fl);if(flux.length>60)flux.shift();
+  const mean=flux.reduce((a,b)=>a+b,0)/flux.length;
+  const gate=.002+(1-S.sens)*.03;
+  const now=ctx.currentTime,t=now-.03;
+  if(prevFlux>mean*1.8&&prevFlux>fl&&rms>gate&&t-S.lastPlayerOnset>.12){
+    // in speaker mode, ignore anything right on top of the band's own hits
+    const near=!S.phones&&S.bandHits.some(h=>Math.abs(h-t)<.07);
+    if(!near)playerOnset(t,prevFlux/(mean||1));
+  }
+  prevFlux=fl;
+}
+function playerOnset(t,str){
+  S.lastPlayerOnset=t;const s=Math.min(4,str)/4;
+  S.onsets.push({t,s});S.onsets=S.onsets.filter(o=>t-o.t<8);
+  if(S.mode==='play'&&S.settling)S.fitOns.push(t);
+  if(S.mode==='listen')tryLock();
+  else if(S.mode==='play'&&S.phones){
+    // compare against nearest beat the band played
+    let best=null;for(const b of S.beatTimes){const e=t-b;if(!best||Math.abs(e)<Math.abs(best))best=e}
+    if(best!==null&&Math.abs(best)<S.period*.2)S.beatErrs.push(best);
+  }
+}
+function chordLoop(){
+  if(!anBig)return;
+  anBig.getFloatFrequencyData(bigBuf);
+  const sr=ctx.sampleRate,bw=sr/anBig.fftSize,c=new Array(12).fill(0);let tot=0;
+  for(let i=Math.ceil(75/bw);i<1400/bw;i++){const m=10**(bigBuf[i]/20);const midi=69+12*Math.log2(i*bw/440);
+    const pc=((Math.round(midi)%12)+12)%12;const w=1-Math.min(1,Math.abs(midi-Math.round(midi))*2);c[pc]+=m*m*w;tot+=m*m}
+  if(tot<1e-7)return;
+  for(let i=0;i<12;i++)chroma[i]=chroma[i]*.4+Math.sqrt(c[i])*.6;
+  const m=matchChord(chroma,S.key);if(!m||m.score<.6)return;
+  const id=m.root+m.q;
+  if(S.cand===id)S.candN++;else{S.cand=id;S.candN=1}
+  if(S.candN>=3&&(!S.chord||S.chord.root+S.chord.q!==id)){S.chord={root:m.root,q:m.q};$('chord').textContent=chordName(S.chord)}
+}
+
+// ---------- Locking on to the player ----------
+function tryLock(){
+  const ons=S.onsets;if(ons.length<8)return;
+  const span=ons[ons.length-1].t-ons[0].t;if(span<3.5)return;
+  const e=estimate(ons);if(!e)return;
+  startBand(e.period,e.phase);
+}
+function startBand(period,phase){
+  S.period=period;S.mode='play';
+  const spb=STYLES[S.style].beats;const now=ctx.currentTime+.08;
+  // next beat on the player's grid, then wait until the start of the next bar
+  let nb=Math.ceil((now-phase)/period)*period+phase;
+  nb+=period*(spb-1); // give a short breath: come in one bar-ish later
+  S.nextStep=nb;S.step=0;S.beatErrs=[];S.beatTimes=[];S.lastKeysChord=null;
+  // settle-in: for the first bars, keep measuring the player against the band's grid, then lock
+  S.anchor=nb;S.settling=true;S.fitOns=S.onsets.map(o=>o.t);
+  S.bias=0;setStatus(`I hear you at ${Math.round(60/period)} BPM — coming in…`);
+  showBpm();
+}
+function showBpm(){$('bpm').textContent=S.period?Math.round(60/S.period):'–'}
+
+// ---------- Scheduler ----------
+function bassMidi(root,sym){let r=36+root;if(r>43)r-=12;const iv={r:0,3:S.chord&&S.chord.q==='min'?3:4,5:7,6:9,8:12}[sym]||0;return r+iv}
+function schedStep(st,t){
+  const P=STYLES[S.style],n=P.K.length,i=st%n,sd=S.period/4;
+  let tt=t;if(P.swing&&i%4===2)tt+=sd*P.swing; // swing the off-beat 8ths
+  const at=tt-outLat()+S.nudge;
+  if(i%4===0){S.beatTimes.push(tt);if(S.beatTimes.length>6)S.beatTimes.shift();flash(i/4,tt)}
+  if(P.K[i]==='x'){kick(at,i===0?1:.85);S.bandHits.push(tt)}
+  if(P.S[i]==='x'){snare(at);S.bandHits.push(tt)}
+  if(P.H[i]==='x')hat(at,i%4===0?1:.6);
+  if(S.bandHits.length>24)S.bandHits.splice(0,S.bandHits.length-24);
+  const c=S.chord;
+  if(c&&P.B[i]!=='.'){let len=1;while(i+len<n&&P.B[i+len]==='.')len++;bass(at,bassMidi(c.root,P.B[i]),Math.min(len*sd,S.period*2)*.95)}
+  if(c&&S.keys){const id=c.root+c.q;
+    if(P.P[i]==='x'||(i%4===0&&id!==S.lastKeysChord)){keysChord(at,c,S.period*(P.beats===3?1.5:2));S.lastKeysChord=id}}
+}
+function endingAt(t){const at=t-outLat()+S.nudge;crash(at);kick(at);if(S.chord){bass(at,bassMidi(S.chord.root,'r'),1.6);if(S.keys)keysChord(at,S.chord,1.6)}}
+
+function scheduler(){
+  if(!ctx)return;onsetLoop();
+  if(S.mode!=='play')return;
+  const P=STYLES[S.style],n=P.K.length;
+  while(S.nextStep<ctx.currentTime+.12){
+    const i=S.step%n;
+    if(i===0&&S.settling&&S.step>0)settle(S.step>=SETTLE_BARS*n);
+    else if(i%4===0&&!S.settling)adjustTiming();
+    // player stopped? finish on the downbeat
+    if(i===0&&S.phones&&S.step>0&&S.nextStep-S.lastPlayerOnset>Math.max(2.6,S.period*P.beats*1.1)){
+      endingAt(S.nextStep);S.mode='listen';S.onsets=[];setStatus('Nice one! Start again whenever you like — I\'m listening.');return;
+    }
+    if(S.step===0)setStatus(`Jamming in ${P.name.toLowerCase()} — keep going!`);
+    schedStep(S.step,S.nextStep);
+    S.nextStep+=S.period/4;S.step++;
+  }
+}
+const SETTLE_BARS=6;
+function settle(last){
+  const f=fitGrid(S.fitOns,S.anchor,S.period);
+  if(f){
+    // steps are 4 per beat and step 0 is beat 0, so the upcoming step's time comes straight from the fit
+    const want=f.a+(S.step/4)*f.T,shift=Math.max(-.04,Math.min(.04,want-S.nextStep));
+    S.period=f.T;S.nextStep+=shift;S.anchor=S.nextStep-(S.step/4)*f.T;showBpm();
+  }
+  if(last){S.settling=false;S.fitOns=[];S.beatErrs=[];
+    setStatus(`Tempo locked at ${Math.round(60/S.period)} BPM`+(S.follow?' — following you from here.':' — holding it steady.'))}
+}
+function adjustTiming(){
+  // Hold mode (default): tempo stays exactly where it locked. Only follow mode adjusts.
+  if(!S.follow||!S.phones||S.beatErrs.length<2){S.beatErrs=[];return}
+  const errs=S.beatErrs.sort((a,b)=>a-b),med=errs[errs.length>>1];S.beatErrs=[];
+  // a steady offset is just mic/speaker delay, not tempo: learn it and ignore it
+  S.bias=S.bias*.85+med*.15;const dev=med-S.bias;
+  S.nextStep+=Math.max(-.015,Math.min(.015,dev*.2));
+  S.period=Math.max(60/185,Math.min(60/55,S.period*(1+.03*dev/S.period)));showBpm();
+}
+// ---------- UI ----------
+let dotsN=0;
+function drawDots(){const n=STYLES[S.style].beats;if(n===dotsN)return;dotsN=n;$('dots').innerHTML=Array.from({length:n},(_,i)=>`<div class="dot${i?'':' one'}"></div>`).join('')}
+function flash(b,t){const d=$('dots').children[b];if(!d)return;const ms=Math.max(0,(t-ctx.currentTime)*1000);
+  timers.push(setTimeout(()=>{d.classList.add('hit');setTimeout(()=>d.classList.remove('hit'),120)},ms));if(timers.length>40)timers.splice(0,20)}
+const setStatus=s=>$('status').textContent=s;
+
+$('styles').innerHTML=Object.entries(STYLES).map(([k,v])=>`<button data-s="${k}" class="${k===S.style?'on':''}">${v.name}</button>`).join('');
+$('styles').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.style=b.dataset.s;
+  [...$('styles').children].forEach(x=>x.classList.toggle('on',x===b));drawDots();
+  if(S.mode==='play'){const n=STYLES[S.style].K.length;S.step=Math.ceil(S.step/n)*n;S.anchor=S.nextStep-(S.step/4)*S.period}save()});
+$('key').innerHTML=KEYS.map(k=>`<option value="${k}">${k==='auto'?'Any key (auto)':k+(k.endsWith('m')?' minor':' major')}</option>`).join('');
+$('key').addEventListener('change',e=>{S.key=e.target.value;save()});
+function toggle(id,prop,label){const b=$(id);b.addEventListener('click',()=>{S[prop]=!S[prop];paint();applyVolumes();save()});
+  return()=>{b.classList.toggle('on',S[prop]);b.textContent=`${label}: ${S[prop]?'on':'off'}`}}
+const paints=[toggle('phones','phones','🎧 Headphones'),toggle('keysBtn','keys','Keys'),toggle('followBtn','follow','Follow my tempo')];
+const paint=()=>paints.forEach(p=>p());
+['vol','vD','vB','vK'].forEach(id=>$(id).addEventListener('input',()=>{applyVolumes();save()}));
+$('sens').addEventListener('input',e=>{S.sens=e.target.value/100;save()});
+$('nudge').addEventListener('input',e=>{S.nudge=e.target.value/1000;$('nudgeV').textContent=e.target.value+' ms';save()});
+$('half').addEventListener('click',()=>{if(S.period){S.period=Math.min(60/50,S.period*2);showBpm()}});
+$('dbl').addEventListener('click',()=>{if(S.period){S.period=Math.max(60/200,S.period/2);showBpm()}});
+
+let loopId=null,chordId=null,stream=null,wake=null;
+async function start(){
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:!S.phones,noiseSuppression:false,autoGainControl:false}});
+  }catch(e){setStatus('I couldn\'t use the microphone. Check that this page is allowed to use it (and that it\'s opened from an https:// address).');return}
+  setupAudio(stream);await ctx.resume();
+  loopId=setInterval(scheduler,10);chordId=setInterval(chordLoop,100);
+  S.mode='listen';S.onsets=[];S.lastPlayerOnset=0;
+  try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
+  $('go').textContent='Stop';$('go').classList.add('stop');
+  setStatus('I\'m listening — start playing whenever you\'re ready.');
+}
+function stop(){
+  if(S.mode==='play'&&ctx)endingAt(ctx.currentTime+.05);
+  S.mode='idle';clearInterval(loopId);clearInterval(chordId);
+  setTimeout(()=>{stream?.getTracks().forEach(t=>t.stop());an=anBig=null},1800);
+  try{wake?.release()}catch(e){}
+  $('go').textContent='Start jam';$('go').classList.remove('stop');setStatus('Stopped. Tap Start jam to play again.');
+}
+$('go').addEventListener('click',()=>S.mode==='idle'?start():stop());
+$('tap').addEventListener('click',()=>{
+  const t=performance.now()/1000;S.taps=S.taps.filter(x=>t-x<3);S.taps.push(t);
+  if(S.taps.length<4){setStatus(`Tap ${4-S.taps.length} more…`);return}
+  const T=(S.taps[S.taps.length-1]-S.taps[0])/(S.taps.length-1);S.taps=[];
+  if(S.mode==='idle'){setStatus('Tap Start jam first, then tap the tempo.');return}
+  const nowA=ctx.currentTime;startBand(T,nowA%T);
+});
+
+// remember settings on this device
+function save(){try{localStorage.setItem('jambuddy2',JSON.stringify({style:S.style,key:S.key,phones:S.phones,keys:S.keys,follow:S.follow,
+  v:['vol','vD','vB','vK','sens','nudge'].map(id=>$(id).value)}))}catch(e){}}
+try{const d=JSON.parse(localStorage.getItem('jambuddy2')||'null');if(d){Object.assign(S,{style:d.style||S.style,key:d.key||'auto',phones:d.phones!==false,keys:d.keys!==false,follow:d.follow===true});
+  ['vol','vD','vB','vK','sens','nudge'].forEach((id,i)=>{if(d.v&&d.v[i]!=null)$(id).value=d.v[i]});
+  S.sens=$('sens').value/100;S.nudge=$('nudge').value/1000;$('nudgeV').textContent=$('nudge').value+' ms';$('key').value=S.key;
+  [...$('styles').children].forEach(x=>x.classList.toggle('on',x.dataset.s===S.style))}}catch(e){}
+paint();drawDots();
+}
+</script>
+</body>
+</html>
