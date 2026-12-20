@@ -35,7 +35,9 @@ button.on{background:var(--acc);border-color:var(--acc);color:#2a0f12;font-weigh
 .dot.hit{background:var(--acc)}.dot.hit.one{background:var(--ok)}
 .meter{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;margin:12px auto 4px;max-width:420px}
 #lvl{height:100%;width:0;background:var(--ok)}
-.bpm{font-size:22px;color:var(--soft)}
+.bpm{font-size:20px;color:var(--soft);display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:nowrap}
+.sm{flex:0 1 56px;min-width:0;font-size:19px;padding:6px 2px}
+.bpm span{flex:none;padding:0 4px}
 .bpm b{color:var(--ink);font-size:30px}
 #go{font-size:24px;font-weight:800;min-height:68px;padding:10px 34px;background:var(--acc);border-color:var(--acc);color:#2a0f12}
 .big{font-size:22px;font-weight:600;min-height:64px;min-width:140px}
@@ -44,7 +46,9 @@ button.on{background:var(--acc);border-color:var(--acc);color:#2a0f12;font-weigh
 </style>
 <section class="stage" aria-live="polite">
   <div id="chord">—</div>
-  <div class="bpm"><b id="bpm">–</b> BPM</div>
+  <div class="bpm"><button id="bm5" class="sm" aria-label="5 BPM slower">−5</button><button id="bm1" class="sm" aria-label="1 BPM slower">−1</button>
+    <span><b id="bpm">–</b> BPM</span><button id="bp1" class="sm" aria-label="1 BPM faster">+1</button><button id="bp5" class="sm" aria-label="5 BPM faster">+5</button></div>
+  <div class="row" style="margin-top:8px"><button id="tmode">Tempo: from my playing</button><button id="count" hidden>Count me in</button></div>
   <div class="dots" id="dots"></div>
   <div id="status">Tap <b>Start jam</b>, allow the microphone, then just play.</div>
   <div class="row">
@@ -89,6 +93,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
 <div class="tip"><b>Best results:</b> wear headphones (or earbuds) so the mic hears only your guitar. Strum steadily for 2–3 seconds and the drums come in on the next beat. Keep steady for the first 6 bars while it fine-tunes your tempo — then it shows <b>Tempo locked</b> and holds it. Stop playing (mute the strings) and the drums stop 4 beats later.</div>
 <div class="tip"><b>Fills and chorus:</b> tap <b>Fill</b> and the drummer plays a fill into the next bar, finishing with a crash cymbal. Tap <b>Verse/Chorus</b> to switch to the bigger chorus groove (or back) — it plays a fill and changes at the next bar. <b>Hands busy?</b> A Bluetooth page-turner pedal works: right or down = fill, left or up = verse/chorus. On a computer keyboard, space = fill.</div>
 <div class="tip"><b>Without headphones:</b> turn headphones off above. It works, but the mic also hears the drums, so stopping may be slower. Press Stop if it carries on.</div>
+<div class="tip"><b>Setting the tempo yourself:</b> use <b>−</b> and <b>+</b> (or tap 4 beats on <b>Tap tempo</b>). That fixes the tempo at your BPM: strum a few times and the drums join on your beat, or tap <b>Count me in</b> for a 4-click count-in. You can change the BPM while the drums are playing. Tap <b>Tempo: fixed</b> to go back to finding it from your playing.</div>
 <div class="tip"><b>Drums too fast or slow?</b> If you strum eighth notes it may hear double time — tap <b>½ speed</b>. If it feels sluggish, tap <b>2× speed</b>. Or tap 4 beats on <b>Tap tempo</b> to set it yourself.</div>
 </main>
 
@@ -138,7 +143,7 @@ const VEL={x:1,o:.7,g:.32};
 const steps=P=>P.beats*4;
 
 // ---------- State ----------
-const S={section:'A',nextSection:null,fillBar:-1,crashBar:-1,fillIdx:-1,autoFill:false,turn:true,style:'rock',key:'auto',phones:true,lastTonal:0,rms:0,follow:false,bias:0,settling:false,fitOns:[],anchor:0,
+const S={fixed:false,setBpm:100,section:'A',nextSection:null,fillBar:-1,crashBar:-1,fillIdx:-1,autoFill:false,turn:true,style:'rock',key:'auto',phones:true,lastTonal:0,rms:0,follow:false,bias:0,settling:false,fitOns:[],anchor:0,
   mode:'idle', // idle | listen | play
   period:0,onsets:[],lastPlayerOnset:0,
   chord:null,chordQ:null,cand:null,candN:0,
@@ -312,7 +317,12 @@ function chordLoop(){
 
 // ---------- Locking on to the player ----------
 function tryLock(){
-  const ons=S.onsets;if(ons.length<6)return;
+  const ons=S.onsets;
+  if(S.fixed){ // tempo already set: just find where your beat falls, from a few strums
+    if(ons.length<4)return;const T=60/S.setBpm;let x=0,y=0;
+    for(const o of ons){const a=2*Math.PI*(o.t%T)/T,w=o.s*o.s;x+=Math.cos(a)*w;y+=Math.sin(a)*w}
+    let ph=Math.atan2(y,x)/(2*Math.PI)*T;if(ph<0)ph+=T;startBand(T,ph);return}
+  if(ons.length<6)return;
   const span=ons[ons.length-1].t-ons[0].t;if(span<2.2)return;
   const e=estimate(ons);if(!e)return;
   startBand(e.period,e.phase);
@@ -322,13 +332,33 @@ function startBand(period,phase){
   const now=ctx.currentTime+.08;
   // next beat on the player's grid, then wait until the start of the next bar
   let nb=Math.ceil((now-phase)/period)*period+phase;
-  S.nextStep=nb;S.step=0;S.beatErrs=[];S.beatTimes=[];
-  // settle-in: for the first bars, keep measuring the player against the band's grid, then lock
-  S.anchor=nb;S.settling=true;S.fillBar=-1;S.crashBar=0;S.nextSection=null;paintSect();$('fill').classList.remove('armed');S.fitOns=S.onsets.map(o=>o.t);
-  S.bias=0;setStatus(`I hear you at ${Math.round(60/period)} BPM — coming in…`);
-  showBpm();
+  begin(period,nb,true);
+  setStatus(S.fixed?`Found your beat at ${S.setBpm} BPM — coming in…`:`I hear you at ${Math.round(60/period)} BPM — coming in…`);
 }
-function showBpm(){$('bpm').textContent=S.period?Math.round(60/S.period):'–'}
+function begin(period,nb,settle){
+  S.period=period;S.mode='play';S.nextStep=nb;S.step=0;S.beatErrs=[];S.beatTimes=[];
+  // settle-in: for the first bars, keep measuring the player against the band's grid, then lock
+  S.anchor=nb;S.settling=settle;S.fillBar=-1;S.crashBar=0;S.nextSection=null;paintSect();$('fill').classList.remove('armed');S.fitOns=S.onsets.map(o=>o.t);
+  S.bias=0;showBpm();
+}
+function showBpm(){$('bpm').textContent=S.mode==='play'&&S.period?Math.round(60/S.period):S.fixed?S.setBpm:S.period?Math.round(60/S.period):'–'}
+// set the tempo yourself: live while drumming, or ahead of time
+function setTempo(bpm){
+  bpm=Math.max(40,Math.min(220,Math.round(bpm)));S.setBpm=bpm;S.fixed=true;
+  if(S.mode==='play'){const T=60/bpm;S.period=T;S.anchor=S.nextStep-(S.step/4)*T;S.settling=false;S.fitOns=[];
+    setStatus(`Tempo set to ${bpm} BPM — holding it steady.`)}
+  else setStatus(`Tempo set to ${bpm} BPM. `+(S.mode==='idle'?'Tap Start jam, then strum — or tap Count me in.':'Strum and the drums join on your beat — or tap Count me in.'));
+  paintTempo();showBpm();save();
+}
+const curBpm=()=>S.mode==='play'&&S.period?60/S.period:S.fixed?S.setBpm:S.period?60/S.period:100;
+function paintTempo(){$('tmode').textContent=S.fixed?`Tempo: fixed at ${S.setBpm}`:'Tempo: from my playing';$('tmode').classList.toggle('on',S.fixed);$('count').hidden=!S.fixed}
+async function countIn(){
+  if(S.mode==='idle'){await start();if(S.mode!=='listen')return}
+  if(S.mode==='play')return;
+  const T=60/S.setBpm,n=STYLES[S.style].beats,t0=ctx.currentTime+.2;
+  for(let k=0;k<n;k++){hit('X',t0+k*T,k?.75:1);flash(k,t0+k*T)}
+  begin(T,t0+n*T,false);S.lastPlayerOnset=t0+n*T;setStatus(`Counting you in at ${S.setBpm} BPM…`);
+}
 
 // ---------- Scheduler ----------
 function schedStep(st,t){
@@ -390,6 +420,11 @@ function scheduler(){
 }
 const SETTLE_BARS=6;
 function settle(last){
+  if(S.fixed){ // keep your BPM exactly; only line the beat up with your strums
+    const T=S.period,errs=[];for(const t of S.fitOns){const k=Math.round((t-S.anchor)/T),e=t-S.anchor-k*T;if(Math.abs(e)<T*.15)errs.push(e)}
+    if(errs.length>=3){errs.sort((a,b)=>a-b);const sh=Math.max(-.04,Math.min(.04,errs[errs.length>>1]*.6));S.nextStep+=sh;S.anchor+=sh}
+    if(last){S.settling=false;S.fitOns=[];setStatus(`Locked on your beat at ${S.setBpm} BPM.`)}
+    return}
   const f=fitGrid(S.fitOns,S.anchor,S.period);
   if(f){
     // steps are 4 per beat and step 0 is beat 0, so the upcoming step's time comes straight from the fit
@@ -434,8 +469,12 @@ $('sect').addEventListener('click',toggleSect);
 addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
   if([' ','ArrowRight','ArrowDown','PageDown'].includes(e.key)){e.preventDefault();queueFill()}
   else if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){e.preventDefault();toggleSect()}});
-$('half').addEventListener('click',()=>{if(S.period){S.period=Math.min(60/50,S.period*2);showBpm()}});
-$('dbl').addEventListener('click',()=>{if(S.period){S.period=Math.max(60/200,S.period/2);showBpm()}});
+$('half').addEventListener('click',()=>setTempo(curBpm()/2));
+$('dbl').addEventListener('click',()=>setTempo(curBpm()*2));
+[['bm5',-5],['bm1',-1],['bp1',1],['bp5',5]].forEach(([id,d])=>$(id).addEventListener('click',()=>setTempo(Math.round(curBpm())+d)));
+$('tmode').addEventListener('click',()=>{S.fixed=!S.fixed;if(S.fixed&&S.mode==='play'&&S.period)S.setBpm=Math.round(60/S.period);
+  paintTempo();showBpm();save();setStatus(S.fixed?`Tempo fixed at ${S.setBpm} BPM — use − and + to change it.`:'Tempo will come from your playing.')});
+$('count').addEventListener('click',countIn);
 
 let loopId=null,chordId=null,stream=null,wake=null;
 async function start(){
@@ -460,18 +499,18 @@ $('tap').addEventListener('click',()=>{
   const t=performance.now()/1000;S.taps=S.taps.filter(x=>t-x<3);S.taps.push(t);
   if(S.taps.length<4){setStatus(`Tap ${4-S.taps.length} more…`);return}
   const T=(S.taps[S.taps.length-1]-S.taps[0])/(S.taps.length-1);S.taps=[];
-  if(S.mode==='idle'){setStatus('Tap Start jam first, then tap the tempo.');return}
-  const nowA=ctx.currentTime;S.lastPlayerOnset=nowA+T*2;startBand(T,nowA%T);
+  if(S.mode!=='play'){setTempo(60/T);return}
+  setTempo(60/T);
 });
 
 // remember settings on this device
-function save(){try{localStorage.setItem('jambuddy3',JSON.stringify({style:S.style,key:S.key,phones:S.phones,follow:S.follow,autoFill:S.autoFill,turn:S.turn,
+function save(){try{localStorage.setItem('jambuddy3',JSON.stringify({style:S.style,key:S.key,phones:S.phones,follow:S.follow,autoFill:S.autoFill,turn:S.turn,fixed:S.fixed,setBpm:S.setBpm,
   v:['vol','sens','nudge'].map(id=>$(id).value)}))}catch(e){}}
-try{const d=JSON.parse(localStorage.getItem('jambuddy3')||'null');if(d){Object.assign(S,{style:d.style||S.style,key:d.key||'auto',phones:d.phones!==false,follow:d.follow===true,autoFill:d.autoFill===true,turn:d.turn!==false,style:STYLES[d.style]?d.style:'rock'});
+try{const d=JSON.parse(localStorage.getItem('jambuddy3')||'null');if(d){Object.assign(S,{style:d.style||S.style,key:d.key||'auto',phones:d.phones!==false,follow:d.follow===true,autoFill:d.autoFill===true,turn:d.turn!==false,fixed:d.fixed===true,setBpm:d.setBpm||100,style:STYLES[d.style]?d.style:'rock'});
   ['vol','sens','nudge'].forEach((id,i)=>{if(d.v&&d.v[i]!=null)$(id).value=d.v[i]});
   S.sens=$('sens').value/100;S.nudge=$('nudge').value/1000;$('nudgeV').textContent=$('nudge').value+' ms';$('key').value=S.key;
   [...$('styles').children].forEach(x=>x.classList.toggle('on',x.dataset.s===S.style))}}catch(e){}
-paint();drawDots();paintSect();
+paint();drawDots();paintSect();paintTempo();showBpm();
 }
 </script>
 </body>
